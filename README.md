@@ -18,7 +18,7 @@ The green 210.75% under EBIT Margin in the picture is the relative change of the
 
 - **The company moved from external consultants to its own staff.** Consultant costs fell by 53% while salary expenses rose by 137%.
 - **Together, services and staff became cheaper in relation to sales.** Raw materials, services and staff expenses fell from 80% to 68% of revenue.
-- **Depreciation took back part of the gain.** It rose from 5.0 M to 11.9 M, while IT investments more than doubled.
+- **Depreciation took back part of the gain.** It rose from 5.0 M to 11.9 M. The IT Investment Trend chart shows depreciation together with IT and software costs, and about nine tenths of that sum is depreciation.
 
 ## What the report contains
 
@@ -26,6 +26,12 @@ The green 210.75% under EBIT Margin in the picture is the relative change of the
 - An income statement whose lines open into more detail
 - Monthly sales for both years
 - Monthly trends for salaries, external consultants and IT investments
+
+## How it is built
+
+- **Data model.** The ledger is joined to an account mapping, the mapping to the layout of the income statement, and the dates to a calendar table.
+- **Measures.** 24 DAX measures calculate the subtotals, the yearly changes and the cost trends. They are in [measures.dax](measures.dax), and some of their names are in Finnish.
+- **Check.** The key results above were recalculated straight from the ledger, and they match the report.
 
 ## Data
 

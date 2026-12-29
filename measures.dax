@@ -1,0 +1,174 @@
+// DAX measures of the report.
+// Some names are in Finnish: Liikevaihto = revenue, Vuosimuutos = change from the previous year,
+// Maksetut palkat = salaries, konsultointi = consulting.
+
+// ---- Base ----
+
+// Income is negative in the ledger, so the sign is turned.
+Linesum = -SUM('General ledger'[Amount])
+
+// ---- Income statement ----
+
+Gross margin = CALCULATE([Linesum], 'Profit and loss report format'[Income Statement] IN {"SALES", "OTHER OPERATING INCOME", "RAW MATERIALS AND SERVICES"} , ALL('Profit and loss report format'),ALL('Account mapping'))
+
+EBITDA = [Gross margin]+CALCULATE([Linesum], 'Profit and loss report format'[Income Statement] IN {"STAFF EXPENSES", "OTHER OPERATING CHARGES"}, ALL('Profit and loss report format'),ALL('Account mapping'))
+
+EBIT =
+[EBITDA]
++ CALCULATE(
+    [Linesum],
+    'Profit and loss report format'[Income Statement] = "DEPRECIATION AND REDUCTION IN VALUE",
+    ALL('Profit and loss report format'),
+    ALL('Account mapping')
+)
+
+// Shows the right subtotal on each row of the income statement.
+P&L measure =
+SWITCH( MAX('Profit and loss report format'[Income Statement] ),
+"GROSS MARGIN", [Gross margin],
+"EBITDA" ,[EBITDA],
+"EBIT" , [EBIT],
+[Linesum]
+)
+
+Gross Margin % =
+DIVIDE(
+    [Gross Margin],
+    [Kokonaistuotot],
+    0
+)
+
+// Total income, including other operating income.
+Kokonaistuotot =
+CALCULATE(
+    -SUM('General ledger'[Amount]),
+    'Account mapping'[Level_1] IN {"SALES", "OTHER OPERATING INCOME"}
+)
+
+// ---- Revenue and profit by year ----
+
+Sales =
+CALCULATE(
+    [Linesum],
+        'Profit and loss report format'[Income Statement] = "Sales"
+)
+
+// Revenue 2019.
+Liikevaihto 2019 =
+CALCULATE(
+    [Linesum],
+    FILTER(
+        'Profit and loss report format',
+        'Profit and loss report format'[Income Statement] = "Sales"
+    ),
+    'Calendar'[Year] = 2019
+)
+
+// Revenue 2020.
+Liikevaihto 2020 =
+CALCULATE(
+    [Linesum],
+    FILTER(
+        'Profit and loss report format',
+        'Profit and loss report format'[Income Statement] = "Sales"
+    ),
+    'Calendar'[Year] = 2020
+)
+
+// Change in revenue.
+Liikevaihto muutos% = ([Liikevaihto 2020]-[Liikevaihto 2019])/[Liikevaihto 2019]
+
+EBIT 2019 =
+CALCULATE(
+    [EBIT],
+    'Calendar'[Year] = 2019
+)
+
+EBIT 2020 =
+CALCULATE(
+    [EBIT],
+    'Calendar'[Year] = 2020
+)
+
+// Change in EBIT.
+Ebit muutos = ([EBIT 2020]-[EBIT 2019])/[EBIT 2019]
+
+// EBIT margin 2019.
+Profit % 2019 = [EBIT 2019]/[Liikevaihto 2019]
+
+// EBIT margin 2020.
+Profit % 2020 = [EBIT 2020]/[Liikevaihto 2020]
+
+// Relative change of the EBIT margin. In percentage points the margin rose by 6.9.
+EBIT% muutos = ([Profit % 2020]-[Profit % 2019])/[Profit % 2019]
+
+// ---- Change from the previous year ----
+
+// Change on each row of the income statement.
+Vuosimuutos =
+SWITCH(
+    MAX('Profit and loss report format'[Income Statement]),
+    "GROSS MARGIN", [Gross Margin Vuosimuutos],
+    "EBITDA", [EBITDA Vuosimuutos],
+    "EBIT", [Ebit muutos],
+    IF(
+        CALCULATE(SUM('General ledger'[Amount]), 'Calendar'[Year] = 2019) = 0,
+        BLANK(),
+        (CALCULATE(SUM('General ledger'[Amount]), 'Calendar'[Year] = 2020) - CALCULATE(SUM('General ledger'[Amount]), 'Calendar'[Year] = 2019)) / CALCULATE(SUM('General ledger'[Amount]), 'Calendar'[Year] = 2019)
+    )
+)
+
+Gross Margin Vuosimuutos = (CALCULATE([Gross margin], 'Calendar'[Year] = 2020) - CALCULATE([Gross margin], 'Calendar'[Year] = 2019)) / CALCULATE([Gross margin], 'Calendar'[Year] = 2019)
+
+EBITDA Vuosimuutos = (CALCULATE([EBITDA], 'Calendar'[Year] = 2020) - CALCULATE([EBITDA], 'Calendar'[Year] = 2019)) / CALCULATE([EBITDA], 'Calendar'[Year] = 2019)
+
+// Change against the year before the one selected.
+Vuosimuutos% =
+VAR Edellisvuosi =
+    CALCULATE(
+        SUM('General ledger'[Amount]),
+        'Calendar'[Year] = MAX('Calendar'[Year]) - 1
+    )
+
+VAR Nykyvuosi =
+    CALCULATE(
+        SUM('General ledger'[Amount]),
+        'Calendar'[Year] = MAX('Calendar'[Year])
+    )
+
+RETURN
+    IF(
+        NOT ISBLANK(Edellisvuosi) && NOT ISBLANK(Nykyvuosi),
+        DIVIDE(Nykyvuosi - Edellisvuosi, ABS(Edellisvuosi), 0),
+        BLANK()
+    )
+
+// ---- Cost trends ----
+
+// Wages and salaries of employees.
+Maksetut palkat = CALCULATE(SUM('General ledger'[Amount]),'Account mapping'[Level_3]="Wages and salaries of employees")
+
+// External services, shown in the report as consultant costs.
+konsultointi = CALCULATE(SUM('General ledger'[Amount]),'Account mapping'[Level_3]="External services")
+
+// IT investments in the report: depreciation plus IT and software costs. About nine tenths of it is depreciation.
+IT_Investoinnit =
+CALCULATE(
+    SUM('General ledger'[Amount]),
+    'Account mapping'[Level_3] IN {"Depreciation according to plan", "Reductions of capitalised long-term expenses", "IT- and software costs", "Research and development"}
+)
+
+// ---- Calendar table ----
+
+Calendar =
+ADDCOLUMNS(
+    CALENDAR(
+        DATE(YEAR(MIN('General ledger'[Date])), 1, 1),
+        DATE(YEAR(MAX('General ledger'[Date])), 12, 31)
+    ),
+    "Year", YEAR([Date]),
+    "Month", MONTH([Date]),
+    "Month Abbrev", FORMAT([Date], "MMM", "en-US"),
+    "Month Year", FORMAT([Date], "MMM yyyy", "en-US"),
+    "Month Year Sort", YEAR([Date]) * 100 + MONTH([Date])
+)
